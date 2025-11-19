@@ -54,6 +54,16 @@
 
     <section class="results card">
       <h2>Resultados</h2>
+      <div class="validation-panel">
+        <div>
+          <p class="pill" id="validation-summary" aria-live="polite">Pendiente de validación</p>
+          <ul class="validation-list" id="validation-details" aria-live="polite">
+            <li>Uniformidad: pendiente</li>
+            <li>Independencia: pendiente</li>
+          </ul>
+        </div>
+        <button type="button" id="retry-btn" class="btn tertiary" disabled>Regenerar</button>
+      </div>
       <div id="results-container" class="results-container"></div>
     </section>
 

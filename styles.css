@@ -114,6 +114,18 @@ body {
   box-shadow: 0 12px 28px rgba(74, 99, 231, 0.45);
 }
 
+.btn.tertiary {
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid rgba(74, 99, 231, 0.4);
+  box-shadow: none;
+}
+
+.btn.tertiary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .btn.secondary {
   background: #e2e8f0;
   color: #1f2933;
@@ -136,6 +148,42 @@ body {
   display: grid;
   gap: 0.6rem;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.validation-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background-color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 14px;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  font-weight: 600;
+  background-color: rgba(74, 99, 231, 0.08);
+  color: var(--primary);
+}
+
+.pill.error {
+  background-color: rgba(217, 48, 37, 0.12);
+  color: #c03025;
+}
+
+.validation-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--muted-text);
+  line-height: 1.6;
 }
 
 .result-item {
