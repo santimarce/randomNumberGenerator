@@ -93,15 +93,21 @@ class App {
     this.errorMessage = document.getElementById('form-error');
     this.resultsContainer = document.getElementById('results-container');
     this.resetButton = document.getElementById('reset-btn');
+    this.retryButton = document.getElementById('retry-btn');
+    this.validationSummary = document.getElementById('validation-summary');
+    this.validationDetails = document.getElementById('validation-details');
     this.canvas = document.getElementById('scatter-canvas');
 
     this.plot = new ScatterPlot(this.canvas);
+    this.lastParams = null;
 
     this.handleSubmit = this.handleSubmit.bind(this);
     this.handleReset = this.handleReset.bind(this);
+    this.handleRetry = this.handleRetry.bind(this);
 
     this.form.addEventListener('submit', this.handleSubmit);
     this.resetButton.addEventListener('click', this.handleReset);
+    this.retryButton.addEventListener('click', this.handleRetry);
 
     // >>> nuevo: cuando cambia count, recalcular m y pintarlo en el input readonly
     this.form.count.addEventListener('input', () => {
@@ -120,6 +126,7 @@ class App {
     })();
 
     this.plot.clear();
+    this.resetValidationUI();
   }
 
   getInputValues() {
@@ -188,6 +195,79 @@ class App {
     this.resultsContainer.appendChild(fragment);
   }
 
+  updateValidationUI({ isValid, uniform, independent }) {
+    this.validationSummary.textContent = isValid
+      ? 'Números válidos según las pruebas'
+      : 'Números no válidos; revisa los parámetros';
+
+    this.validationSummary.classList.toggle('error', !isValid);
+
+    this.validationDetails.innerHTML = `
+      <li>Uniformidad: ${uniform.passed ? 'OK' : 'Fallo'} (χ² = ${uniform.chiSquare.toFixed(
+      2
+    )}, límite ${uniform.criticalValue})</li>
+      <li>Independencia: ${independent.passed ? 'OK' : 'Fallo'} (r = ${independent.correlation.toFixed(
+      3
+    )}, umbral ${independent.threshold})</li>
+    `;
+
+    this.retryButton.disabled = isValid || !this.lastParams;
+  }
+
+  resetValidationUI() {
+    this.validationSummary.textContent = 'Pendiente de validación';
+    this.validationSummary.classList.remove('error');
+    this.validationDetails.innerHTML = '<li>Uniformidad: pendiente</li><li>Independencia: pendiente</li>';
+    this.retryButton.disabled = true;
+  }
+
+  performUniformityTest(values) {
+    const bins = 10;
+    const counts = Array.from({ length: bins }, () => 0);
+    values.forEach((v) => {
+      const index = Math.min(bins - 1, Math.floor(v * bins));
+      counts[index] += 1;
+    });
+
+    const expected = values.length / bins;
+    const chiSquare = counts.reduce((acc, obs) => acc + (obs - expected) ** 2 / (expected || 1), 0);
+    const criticalValue = 16.92; // chi-cuadrado con 9 gl al 95%
+    return { passed: chiSquare < criticalValue, chiSquare, criticalValue };
+  }
+
+  performIndependenceTest(values) {
+    if (values.length < 2) return { passed: true, correlation: 0, threshold: 0.1 };
+
+    const x = values.slice(0, -1);
+    const y = values.slice(1);
+    const mean = (arr) => arr.reduce((acc, v) => acc + v, 0) / arr.length;
+    const meanX = mean(x);
+    const meanY = mean(y);
+    const cov = x.reduce((acc, v, i) => acc + (v - meanX) * (y[i] - meanY), 0) / x.length;
+    const std = (arr, m) => Math.sqrt(arr.reduce((acc, v) => acc + (v - m) ** 2, 0) / arr.length);
+    const corr = cov / (std(x, meanX) * std(y, meanY) || 1);
+
+    const threshold = 0.1;
+    return { passed: Math.abs(corr) < threshold, correlation: corr, threshold };
+  }
+
+  validateSequence(data) {
+    const values = data.map((item) => item.normalized);
+    const uniform = this.performUniformityTest(values);
+    const independent = this.performIndependenceTest(values);
+    return { isValid: uniform.passed && independent.passed, uniform, independent };
+  }
+
+  renderDataFlow(params) {
+    const generator = new LCGGenerator(params.multiplier, params.increment, params.modulus, params.seed);
+    const data = generator.generateNormalized(params.count);
+    this.displayResults(data);
+    this.plot.plot(data);
+
+    const validation = this.validateSequence(data);
+    this.updateValidationUI(validation);
+  }
+
   handleSubmit(event) {
     event.preventDefault();
     this.errorMessage.textContent = '';
@@ -196,16 +276,14 @@ class App {
       const rawValues = this.getInputValues();
       const { seed, multiplier, increment, count, modulus } = this.validateInputs(rawValues);
 
-      const generator = new LCGGenerator(multiplier, increment, modulus, seed);
-      const data = generator.generateNormalized(count); // <-- Genera EXACTAMENTE "count"
-
-      this.displayResults(data);
-      this.plot.plot(data);
+      this.lastParams = { seed, multiplier, increment, count, modulus };
+      this.renderDataFlow(this.lastParams);
     } catch (error) {
       if (error.message === 'Generación cancelada por el usuario.') return;
       this.errorMessage.textContent = error.message;
       this.resultsContainer.innerHTML = '';
       this.plot.clear();
+      this.resetValidationUI();
     }
   }
 
@@ -221,6 +299,16 @@ class App {
     this.errorMessage.textContent = '';
     this.resultsContainer.innerHTML = '';
     this.plot.clear();
+    this.lastParams = null;
+    this.resetValidationUI();
+  }
+
+  handleRetry() {
+    if (!this.lastParams) return;
+    const newSeed = Math.floor(Math.random() * this.lastParams.modulus);
+    this.form.seed.value = String(newSeed);
+    this.lastParams = { ...this.lastParams, seed: newSeed };
+    this.renderDataFlow(this.lastParams);
   }
 }
 
