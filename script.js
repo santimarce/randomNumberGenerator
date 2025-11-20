@@ -195,7 +195,7 @@ class App {
     this.resultsContainer.appendChild(fragment);
   }
 
-  updateValidationUI({ isValid, uniform, independent }) {
+  updateValidationUI({ isValid, uniform, independent, mean, variance }) {
     this.validationSummary.textContent = isValid
       ? 'Números válidos según las pruebas'
       : 'Números no válidos; revisa los parámetros';
@@ -205,10 +205,14 @@ class App {
     this.validationDetails.innerHTML = `
       <li>Uniformidad: ${uniform.passed ? 'OK' : 'Fallo'} (χ² = ${uniform.chiSquare.toFixed(
       2
-    )}, límite ${uniform.criticalValue})</li>
+    )}, límite ${uniform.criticalValue.toFixed(2)})</li>
       <li>Independencia: ${independent.passed ? 'OK' : 'Fallo'} (r = ${independent.correlation.toFixed(
       3
     )}, umbral ${independent.threshold})</li>
+      <li>Media: ${mean.passed ? 'OK' : 'Fallo'} (z = ${mean.zScore.toFixed(3)}, umbral ${mean.threshold})</li>
+      <li>Varianza: ${variance.passed ? 'OK' : 'Fallo'} (χ² = ${variance.chiSquare.toFixed(
+      2
+    )}, rango [${variance.lowerBound.toFixed(2)}, ${variance.upperBound.toFixed(2)}])</li>
     `;
 
     this.retryButton.disabled = isValid || !this.lastParams;
@@ -217,7 +221,8 @@ class App {
   resetValidationUI() {
     this.validationSummary.textContent = 'Pendiente de validación';
     this.validationSummary.classList.remove('error');
-    this.validationDetails.innerHTML = '<li>Uniformidad: pendiente</li><li>Independencia: pendiente</li>';
+    this.validationDetails.innerHTML =
+      '<li>Uniformidad: pendiente</li><li>Independencia: pendiente</li><li>Media: pendiente</li><li>Varianza: pendiente</li>';
     this.retryButton.disabled = true;
   }
 
@@ -251,11 +256,58 @@ class App {
     return { passed: Math.abs(corr) < threshold, correlation: corr, threshold };
   }
 
+  performMeanTest(values) {
+    if (!values.length) {
+      return { passed: false, zScore: Number.NaN, threshold: '±1.96' };
+    }
+
+    const mean = values.reduce((acc, v) => acc + v, 0) / values.length;
+    const stdError = Math.sqrt(1 / (12 * values.length));
+    const zScore = Math.abs(mean - 0.5) / (stdError || 1);
+    const threshold = '±1.96';
+
+    return { passed: zScore <= 1.96, zScore, threshold };
+  }
+
+  performVarianceTest(values) {
+    if (values.length < 2) {
+      return {
+        passed: false,
+        chiSquare: Number.NaN,
+        lowerBound: Number.NaN,
+        upperBound: Number.NaN,
+      };
+    }
+
+    const mean = values.reduce((acc, v) => acc + v, 0) / values.length;
+    const variance =
+      values.reduce((acc, v) => acc + (v - mean) ** 2, 0) / Math.max(values.length - 1, 1);
+    const expectedVariance = 1 / 12;
+    const degreesFreedom = values.length - 1;
+    const chiSquare = (degreesFreedom * variance) / expectedVariance;
+
+    // Aproximación normal a chi-cuadrado para un intervalo del 95%
+    const margin = 1.96 * Math.sqrt(2 * degreesFreedom);
+    const lowerBound = degreesFreedom - margin;
+    const upperBound = degreesFreedom + margin;
+    const passed = chiSquare >= lowerBound && chiSquare <= upperBound;
+
+    return { passed, chiSquare, lowerBound, upperBound };
+  }
+
   validateSequence(data) {
     const values = data.map((item) => item.normalized);
     const uniform = this.performUniformityTest(values);
     const independent = this.performIndependenceTest(values);
-    return { isValid: uniform.passed && independent.passed, uniform, independent };
+    const mean = this.performMeanTest(values);
+    const variance = this.performVarianceTest(values);
+    return {
+      isValid: uniform.passed && independent.passed && mean.passed && variance.passed,
+      uniform,
+      independent,
+      mean,
+      variance,
+    };
   }
 
   renderDataFlow(params) {
